@@ -814,7 +814,10 @@
         </div>
         <input type="file" id="jan-file-input" accept="image/*" style="display:none">
         <div id="reader"></div>
-        <p class="hint-text">一度登録したJANコードは端末内に記憶され、次回以降はかざすだけで商品名を自動入力します。</p>
+        <p id="auto-scan-status" class="hint-text" role="status">入庫画面を開くと自動読取を開始します。カメラを許可して、バーコードをかざしてください。</p>
+        <div id="auto-name-candidates" class="ocr-candidates"></div>
+        <button type="button" id="auto-separate-date" class="btn btn-subtle">期限が別の場所にある</button>
+        <p class="hint-text">JAN読取後、同じ商品の商品名と期限をカメラに向けてください。候補は確認して選択できます。別の場所に期限がある場合は、その場所を続けて映してください。</p>
       </div>
 
       <!-- 賞味期限 OCR -->
@@ -990,6 +993,11 @@
   let ocrStream = null;
   let ocrWorker = null;
   let isOcrBusy = false;
+  let autoOcrWorker = null;
+  let autoOcrBusy = false;
+  let autoScanTimer = null;
+  let autoScanGeneration = 0;
+  let separateDateMode = false;
   let deferredInstallPrompt = null;
 
   // Date Utilities (local timezone safe)
@@ -1126,6 +1134,7 @@
       document.getElementById('set-open-days').value = s.openAlertDays;
     } else if (tabName === 'scan') {
       updateProductDatalist();
+      startBarcodeCamera();
     }
   }
 
@@ -1146,6 +1155,8 @@
   function handleBarcodeDetected(decodedText) {
     const code = String(decodedText || '').trim();
     if (!code) return;
+    const currentCode = document.getElementById('in-jan').value.trim();
+    if (currentCode) return;
     const now = Date.now();
     if (code === lastScannedCode && now - lastScanTime < 2500) return;
     lastScannedCode = code;
@@ -1160,8 +1171,7 @@
       showToast(`JAN「${code}」から商品名を補完しました`, 'success');
     } else {
       nameInput.value = '';
-      nameInput.focus();
-      showToast(`JAN「${code}」を読み取りました。商品名を入力してください`, 'info');
+      showToast(`JAN「${code}」を読み取りました。商品名と期限をカメラに向けてください`, 'info');
     }
   }
 
@@ -1174,6 +1184,7 @@
   }
 
   async function startBarcodeCamera() {
+    if (isScanning) return;
     if (!ensureHtml5QrLib()) return;
     await stopOcrCamera();
     try {
@@ -1188,12 +1199,14 @@
       );
       isScanning = true;
       document.getElementById('toggle-cam-btn').textContent = '⏹ カメラ停止';
+      startAutomaticOcr();
     } catch (err) {
       showToast('カメラを起動できませんでした。HTTPS環境とカメラ許可を確認してください。', 'error');
     }
   }
 
   async function stopBarcodeCamera() {
+    stopAutomaticOcr();
     if (!html5QrCode || !isScanning) return;
     try {
       await html5QrCode.stop();
@@ -1226,6 +1239,83 @@
     if (code && master[code] && !document.getElementById('in-name').value.trim()) {
       document.getElementById('in-name').value = master[code];
     }
+  });
+
+  // 商品を確定するまでは同じカメラ映像を使い、読取候補だけを表示する。
+  function stopAutomaticOcr() {
+    autoScanGeneration++;
+    if (autoScanTimer) clearTimeout(autoScanTimer);
+    autoScanTimer = null;
+  }
+
+  function startAutomaticOcr() {
+    stopAutomaticOcr();
+    const generation = autoScanGeneration;
+    const status = document.getElementById('auto-scan-status');
+    const run = async () => {
+      if (generation !== autoScanGeneration || !isScanning) return;
+      const jan = document.getElementById('in-jan').value.trim();
+      const video = document.querySelector('#reader video');
+      if (jan && video && video.videoWidth && !autoOcrBusy) {
+        autoOcrBusy = true;
+        try {
+          if (!window.Tesseract) throw new Error('OCRライブラリを読み込めませんでした');
+          status.textContent = '商品名と期限を読取中です。同じ商品の表示をカメラに向けてください。';
+          if (!autoOcrWorker) autoOcrWorker = await window.Tesseract.createWorker('jpn+eng');
+          const canvas = document.createElement('canvas');
+          const scale = Math.min(1, 1600 / video.videoWidth);
+          canvas.width = Math.round(video.videoWidth * scale);
+          canvas.height = Math.round(video.videoHeight * scale);
+          canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+          const result = await autoOcrWorker.recognize(canvas);
+          if (generation !== autoScanGeneration || document.getElementById('in-jan').value.trim() !== jan) return;
+          const data = result.data || {};
+          const text = data.text || '';
+          const lines = Array.isArray(data.lines) ? data.lines : [];
+          const candidates = lines.filter((line) => {
+            const value = (line.text || '').trim();
+            return value.length >= 2 && value.length <= 40 && /[ぁ-んァ-ヶ一-龯]/.test(value) && !/賞味期限|消費期限|保存方法|原材料|栄養成分|別途|製造所/.test(value);
+          }).sort((a, b) => ((b.bbox?.y1 || 0) - (b.bbox?.y0 || 0)) - ((a.bbox?.y1 || 0) - (a.bbox?.y0 || 0))).slice(0, 3);
+          const box = document.getElementById('auto-name-candidates');
+          if (!document.getElementById('in-name').value.trim() && candidates.length && !box.childElementCount) {
+            candidates.forEach((line) => {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'candidate-btn';
+              button.textContent = `商品名候補: ${line.text.trim()}`;
+              button.addEventListener('click', () => { document.getElementById('in-name').value = line.text.trim(); });
+              box.appendChild(button);
+            });
+          }
+          const separated = /別途|別記|枠外|裏面|側面|上部|下部|キャップ|ふた|蓋/.test(text);
+          const dates = extractDatesFromText(text);
+          const hasLabel = /賞味期限|消費期限/.test(text);
+          const dateBox = document.getElementById('ocr-candidates');
+          if ((hasLabel || separateDateMode) && dates.length && !dateBox.childElementCount) {
+            dates.forEach((date) => {
+              const button = document.createElement('button');
+              button.type = 'button';
+              button.className = 'candidate-btn';
+              button.textContent = `期限候補: ${date}`;
+              button.addEventListener('click', () => { document.getElementById('in-exp').value = date; });
+              dateBox.appendChild(button);
+            });
+          }
+          status.textContent = separated ? '期限の記載場所を確認し、同じ商品の期限表示を続けて映してください。' : '同じ商品の商品名と期限を映してください。候補を確認して選択し、読めない場合は手入力してください。';
+        } catch (_) {
+          if (generation === autoScanGeneration) status.textContent = '自動文字読取を利用できません。通信を確認するか、写真から読取または手入力をお試しください。';
+        } finally {
+          autoOcrBusy = false;
+        }
+      }
+      if (generation === autoScanGeneration && isScanning) autoScanTimer = setTimeout(run, 4000);
+    };
+    autoScanTimer = setTimeout(run, 1000);
+  }
+  document.getElementById('auto-separate-date').addEventListener('click', () => {
+    separateDateMode = true;
+    document.getElementById('ocr-candidates').textContent = '';
+    document.getElementById('auto-scan-status').textContent = '同じ商品の期限が印字された場所をカメラに向け、表示された候補を選んでください。';
   });
 
   // Expiration Date OCR (Tesseract.js)
@@ -1549,6 +1639,10 @@
 
     document.getElementById('in-jan').value = '';
     document.getElementById('in-name').value = '';
+    document.getElementById('in-exp').value = '';
+    document.getElementById('auto-name-candidates').textContent = '';
+    separateDateMode = false;
+    if (isScanning) startAutomaticOcr();
     document.getElementById('ocr-candidates').innerHTML = '';
     document.getElementById('ocr-raw').classList.remove('active');
     lastScannedCode = '';
@@ -1936,7 +2030,7 @@
   }
 
   // Init
-  document.getElementById('in-exp').value = addDaysStr(7);
+  document.getElementById('in-exp').value = '';
   updateProductDatalist();
   renderLists();
 })();

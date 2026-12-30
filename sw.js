@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pantry-register-v1';
+const CACHE_NAME = 'pantry-register-v2';
 const APP_SHELL = [
   './',
   './index.html',
