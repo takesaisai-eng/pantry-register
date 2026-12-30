@@ -1,0 +1,20 @@
+{
+  "name": "パントリーレジ - 自宅食料品・賞味期限管理",
+  "short_name": "パントリーレジ",
+  "description": "バーコード連続スキャン・賞味期限OCR読取・開封日ロック機能を備えた、完全無料・登録不要の自宅食料品管理PWAです。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#2563eb",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

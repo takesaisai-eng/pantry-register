@@ -1,0 +1,1945 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#2563eb">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="パントリーレジ">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icon.svg">
+<title>パントリーレジ - 自宅食料品・賞味期限管理</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%232563eb'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='28' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M112 152h40l36 168a24 24 0 0 0 24 19h148a24 24 0 0 0 23-18l25-105H168'/%3E%3Ccircle cx='222' cy='396' r='22' fill='%23fff' stroke='none'/%3E%3Ccircle cx='348' cy='396' r='22' fill='%23fff' stroke='none'/%3E%3C/g%3E%3Crect x='266' y='102' width='136' height='92' rx='18' fill='%23fbbf24'/%3E%3Cpath d='M294 148l22 22 44-46' fill='none' stroke='%231e293b' stroke-width='18' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script src="https://unpkg.com/html5-qrcode@2.3.9/html5-qrcode.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+<style>
+  :root {
+    --primary: #2563eb;
+    --primary-dark: #1d4ed8;
+    --primary-soft: #eff6ff;
+    --danger: #dc2626;
+    --danger-soft: #fef2f2;
+    --warning: #d97706;
+    --warning-soft: #fffbeb;
+    --success: #16a34a;
+    --success-soft: #f0fdf4;
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --radius: 14px;
+    --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  * {
+    box-sizing: border-box;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Segoe UI", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+
+  body {
+    padding-bottom: 84px;
+  }
+
+  /* Header */
+  header {
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    color: #fff;
+    padding: 12px 16px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    box-shadow: 0 2px 10px rgba(37, 99, 235, 0.2);
+  }
+  .header-inner {
+    max-width: 680px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.18);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .donate-mini {
+    background: #fbbf24;
+    color: #1e293b;
+    border: none;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .donate-mini:hover { background: #f59e0b; }
+  .donate-mini:active { transform: scale(0.96); }
+
+  /* Layout */
+  .container {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 14px 12px 24px;
+  }
+  .tab-content { display: none; animation: fadeIn 0.18s ease; }
+  .tab-content.active { display: block; }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* KPI Strip */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .kpi-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 8px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .kpi-num {
+    font-size: 1.35rem;
+    font-weight: 800;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-num.danger { color: var(--danger); }
+  .kpi-num.warning { color: var(--warning); }
+  .kpi-num.primary { color: var(--primary); }
+  .kpi-label {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-top: 2px;
+    font-weight: 600;
+  }
+
+  /* Filter & Search Bar */
+  .toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .search-input {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    font-size: 0.92rem;
+    color: var(--text);
+    box-shadow: var(--shadow);
+  }
+  .search-input:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  }
+  .filter-chips {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .chip {
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .chip.active {
+    background: var(--text);
+    color: #fff;
+    border-color: var(--text);
+  }
+
+  /* Section Titles */
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 14px 2px 8px;
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .section-count {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--muted);
+    background: #e2e8f0;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  /* Cards */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    margin-bottom: 10px;
+    box-shadow: var(--shadow);
+  }
+  .item-card {
+    border-left: 5px solid var(--success);
+    padding: 12px 14px;
+  }
+  .item-card.warning {
+    border-left-color: var(--warning);
+    background: linear-gradient(to right, var(--warning-soft), #fff 36%);
+  }
+  .item-card.danger {
+    border-left-color: var(--danger);
+    background: linear-gradient(to right, var(--danger-soft), #fff 36%);
+  }
+
+  .item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .alert-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #fff;
+  }
+  .badge-danger { background: var(--danger); }
+  .badge-warning { background: var(--warning); }
+  .badge-ok { background: var(--success); }
+
+  .jan-pill {
+    font-size: 0.7rem;
+    color: var(--muted);
+    background: #f1f5f9;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .item-title {
+    font-size: 1rem;
+    font-weight: 700;
+    margin: 3px 0 5px;
+    word-break: break-word;
+  }
+  .item-meta {
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.55;
+  }
+  .item-meta strong { color: var(--text); }
+
+  .item-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .btn-open, .btn-done, .btn-subtle {
+    flex: 1;
+    padding: 9px 10px;
+    border: none;
+    border-radius: 9px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
+  }
+  .btn-open { background: #f59e0b; color: #fff; }
+  .btn-open:hover:not(:disabled) { background: #d97706; }
+  .btn-open:disabled {
+    background: #e2e8f0;
+    color: #64748b;
+    cursor: not-allowed;
+  }
+  .btn-done { background: var(--success); color: #fff; }
+  .btn-done:hover { background: #15803d; }
+  .btn-subtle {
+    background: #f1f5f9;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn-subtle:hover { background: #e2e8f0; }
+
+  /* Empty State */
+  .empty-state {
+    background: var(--card);
+    border: 1px dashed #cbd5e1;
+    border-radius: var(--radius);
+    padding: 24px 16px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.86rem;
+    line-height: 1.6;
+  }
+  .empty-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+
+  /* Form Elements */
+  .form-group { margin-bottom: 12px; }
+  label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    margin-bottom: 5px;
+    color: #334155;
+  }
+  input[type="text"], input[type="date"], input[type="number"] {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-size: 0.96rem;
+    background: #fff;
+    color: var(--text);
+  }
+  input:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+  }
+
+  .btn {
+    width: 100%;
+    padding: 11px 14px;
+    border: none;
+    border-radius: 10px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: transform 0.12s ease, background 0.15s ease;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-dark); }
+  .btn-dark { background: #0f172a; color: #fff; }
+  .btn-dark:hover { background: #1e293b; }
+  .btn-ocr { background: #0284c7; color: #fff; }
+  .btn-ocr:hover { background: #0369a1; }
+  .btn-danger-outline {
+    background: #fff;
+    color: var(--danger);
+    border: 1px solid #fecaca;
+  }
+  .btn-danger-outline:hover { background: var(--danger-soft); }
+
+  .btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .quick-days {
+    display: flex;
+    gap: 6px;
+    margin-top: 7px;
+    flex-wrap: wrap;
+  }
+  .quick-days button {
+    background: #e2e8f0;
+    color: #1e293b;
+    border: none;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .quick-days button:hover { background: #cbd5e1; }
+
+  /* Scanner & OCR Boxes */
+  .scanner-panel {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .panel-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    margin: 0 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #reader {
+    width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #0f172a;
+    margin-top: 8px;
+  }
+  .ocr-video-wrap {
+    position: relative;
+    width: 100%;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #0f172a;
+    margin-top: 8px;
+    display: none;
+  }
+  .ocr-video-wrap.active { display: block; }
+  #ocr-video {
+    width: 100%;
+    display: block;
+    max-height: 240px;
+    object-fit: cover;
+  }
+  .ocr-guide {
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    top: 30%;
+    bottom: 30%;
+    border: 2px dashed #fbbf24;
+    border-radius: 8px;
+    box-shadow: 0 0 0 999px rgba(15, 23, 42, 0.42);
+    pointer-events: none;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+  }
+  .ocr-guide span {
+    background: rgba(15, 23, 42, 0.78);
+    color: #fef08a;
+    font-size: 0.7rem;
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-bottom: -22px;
+    white-space: nowrap;
+  }
+  .ocr-status {
+    margin-top: 8px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    display: none;
+  }
+  .ocr-status.active { display: block; }
+  .progress-track {
+    width: 100%;
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 5px;
+  }
+  .progress-bar {
+    height: 100%;
+    width: 0%;
+    background: #0284c7;
+    transition: width 0.2s ease;
+  }
+  .ocr-candidates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .candidate-btn {
+    background: var(--primary-soft);
+    color: var(--primary-dark);
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .candidate-btn:hover { background: #dbeafe; }
+
+  .ocr-raw {
+    margin-top: 8px;
+    padding: 8px;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 0.74rem;
+    color: var(--muted);
+    white-space: pre-wrap;
+    word-break: break-all;
+    display: none;
+  }
+  .ocr-raw.active { display: block; }
+
+  .hint-text {
+    font-size: 0.74rem;
+    color: var(--muted);
+    margin: 5px 0 0;
+    line-height: 1.45;
+  }
+
+  /* History Toggle */
+  details.history-box {
+    margin-top: 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    box-shadow: var(--shadow);
+  }
+  details.history-box summary {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .history-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 0;
+    border-top: 1px solid var(--border);
+    font-size: 0.82rem;
+  }
+  .history-item:first-of-type { margin-top: 8px; }
+  .history-info strong { display: block; color: var(--text); }
+  .history-info span { color: var(--muted); font-size: 0.74rem; }
+  .history-actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .btn-xs {
+    padding: 5px 8px;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    border: 1px solid var(--border);
+    background: #f8fafc;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .btn-xs.danger { color: var(--danger); border-color: #fecaca; }
+
+  /* Donate Card */
+  .donate-box {
+    background: linear-gradient(135deg, #fef3c7, #fde68a);
+    border: 1px solid #f59e0b;
+    text-align: center;
+  }
+  .donate-box h3 { margin: 0 0 6px; font-size: 1rem; color: #92400e; }
+  .donate-box p { font-size: 0.82rem; color: #78350f; margin: 0 0 12px; line-height: 1.55; }
+  .btn-donate {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    background: #d97706;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 999px;
+    text-decoration: none;
+    font-size: 0.88rem;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(217, 119, 6, 0.25);
+  }
+  .btn-donate:hover { background: #b45309; }
+
+  /* Bottom Navigation */
+  nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--border);
+    display: flex;
+    height: 64px;
+    z-index: 100;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  nav button {
+    flex: 1;
+    border: none;
+    background: none;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+    position: relative;
+  }
+  nav button.active { color: var(--primary); font-weight: 700; }
+  nav button span.nav-ico { font-size: 1.25rem; line-height: 1.1; }
+  .nav-badge {
+    position: absolute;
+    top: 6px;
+    right: calc(50% - 20px);
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--danger);
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 800;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .nav-badge.show { display: flex; }
+
+  /* Toast */
+  .toast-wrap {
+    position: fixed;
+    left: 50%;
+    bottom: 76px;
+    transform: translateX(-50%);
+    z-index: 300;
+    width: calc(100% - 24px);
+    max-width: 440px;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .toast {
+    pointer-events: auto;
+    background: #0f172a;
+    color: #fff;
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    animation: slideUp 0.18s ease;
+  }
+  .toast.error { background: var(--danger); }
+  .toast.success { background: #15803d; }
+  .toast button {
+    background: rgba(255,255,255,0.2);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    z-index: 400;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.active { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 16px;
+    max-width: 380px;
+    width: 100%;
+    padding: 18px;
+    box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25);
+  }
+  .modal h3 { margin: 0 0 8px; font-size: 1rem; }
+  .modal p { margin: 0 0 14px; font-size: 0.85rem; color: var(--muted); line-height: 1.55; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+  .modal-actions button {
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    background: #f8fafc;
+    color: var(--text);
+  }
+  .modal-actions button.confirm-danger {
+    background: var(--danger);
+    color: #fff;
+    border-color: var(--danger);
+  }
+  .modal-actions button.confirm-primary {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">🛒</div>
+      <h1>パントリーレジ</h1>
+    </div>
+    <button type="button" class="donate-mini" id="header-donate-btn">☕ 応援する</button>
+  </div>
+</header>
+
+<main class="container">
+  <!-- 1. 一覧・アラートタブ -->
+  <section id="tab-list" class="tab-content active" aria-label="一覧とアラート">
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-num danger" id="kpi-alert">0</div>
+        <div class="kpi-label">要注意・期限切れ</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-num warning" id="kpi-opened">0</div>
+        <div class="kpi-label">開封済み</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-num primary" id="kpi-total">0</div>
+        <div class="kpi-label">現在の在庫</div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <input type="text" id="search-input" class="search-input" placeholder="商品名・JANコードで絞り込み...">
+      <div class="filter-chips" role="tablist" aria-label="在庫フィルター">
+        <button type="button" class="chip active" data-filter="all">すべて</button>
+        <button type="button" class="chip" data-filter="alert">期限間近・切れ</button>
+        <button type="button" class="chip" data-filter="opened">開封済み</button>
+        <button type="button" class="chip" data-filter="unopened">未開封</button>
+      </div>
+    </div>
+
+    <div class="section-head">
+      <h2>⚠️ 期限間近・開封済みアラート</h2>
+      <span class="section-count" id="alert-count">0件</span>
+    </div>
+    <div id="alert-list"></div>
+
+    <div class="section-head">
+      <h2>📦 現在の在庫一覧</h2>
+      <span class="section-count" id="stock-count">0件</span>
+    </div>
+    <div id="stock-list"></div>
+
+    <details class="history-box" id="history-details">
+      <summary id="history-summary">🧾 消費済み履歴（0件）</summary>
+      <div id="history-list"></div>
+    </details>
+  </section>
+
+  <!-- 2. セルフレジ入庫タブ -->
+  <section id="tab-scan" class="tab-content" aria-label="セルフレジ入庫">
+    <div class="card">
+      <!-- バーコードスキャナ -->
+      <div class="scanner-panel">
+        <div class="panel-title">
+          <span>① バーコード読取（JAN）</span>
+          <span style="font-size:0.72rem; color:var(--muted);">任意</span>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="toggle-cam-btn" class="btn btn-dark">📷 カメラ起動</button>
+          <button type="button" id="jan-file-btn" class="btn btn-subtle" style="flex:initial;">🖼 画像から読取</button>
+        </div>
+        <input type="file" id="jan-file-input" accept="image/*" style="display:none">
+        <div id="reader"></div>
+        <p class="hint-text">一度登録したJANコードは端末内に記憶され、次回以降はかざすだけで商品名を自動入力します。</p>
+      </div>
+
+      <!-- 賞味期限 OCR -->
+      <div class="scanner-panel">
+        <div class="panel-title">
+          <span>② 賞味期限のOCR読取</span>
+          <span style="font-size:0.72rem; color:#0284c7; font-weight:700;">Tesseract.js</span>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="ocr-cam-btn" class="btn btn-ocr">🔍 期限カメラ</button>
+          <button type="button" id="ocr-file-btn" class="btn btn-subtle" style="flex:initial;">📸 写真から読取</button>
+        </div>
+        <input type="file" id="ocr-file-input" accept="image/*" capture="environment" style="display:none">
+
+        <div id="ocr-video-wrap" class="ocr-video-wrap">
+          <video id="ocr-video" playsinline muted></video>
+          <div class="ocr-guide"><span>日付を枠内に合わせて撮影</span></div>
+        </div>
+        <button type="button" id="ocr-capture-btn" class="btn btn-primary" style="margin-top:8px; display:none;">⚡ この画面の日付を読み取る</button>
+
+        <div id="ocr-status" class="ocr-status">
+          <span id="ocr-status-text">OCRを準備しています...</span>
+          <div class="progress-track"><div id="ocr-progress-bar" class="progress-bar"></div></div>
+        </div>
+        <div id="ocr-candidates" class="ocr-candidates"></div>
+        <div id="ocr-raw" class="ocr-raw"></div>
+        <p class="hint-text">対応書式：<code>2027.05.15</code> / <code>27/5/15</code> / <code>2027年5月</code> / <code>R9.5.15</code> など。反射や曲面で読めない場合は下のカレンダーまたは＋日数ボタンで調整できます。</p>
+      </div>
+
+      <!-- 入力フォーム -->
+      <div class="form-group">
+        <label for="in-jan">JANコード（空欄可）</label>
+        <input type="text" id="in-jan" inputmode="numeric" placeholder="バーコードをかざすと自動入力">
+      </div>
+      <div class="form-group">
+        <label for="in-name">商品名（必須・過去履歴から補完）</label>
+        <input type="text" id="in-name" list="product-history-list" placeholder="例：牛乳 1000ml" autocomplete="off">
+        <datalist id="product-history-list"></datalist>
+      </div>
+      <div class="form-group">
+        <label for="in-exp">賞味期限・消費期限（必須）</label>
+        <input type="date" id="in-exp">
+        <div class="quick-days" aria-label="クイック日付設定">
+          <button type="button" data-days="3">+3日</button>
+          <button type="button" data-days="7">+1週間</button>
+          <button type="button" data-days="14">+2週間</button>
+          <button type="button" data-days="30">+1ヶ月</button>
+          <button type="button" data-days="90">+3ヶ月</button>
+          <button type="button" data-days="180">+半年</button>
+        </div>
+      </div>
+
+      <button type="button" id="register-btn" class="btn btn-primary">ピッ！と入庫登録する</button>
+    </div>
+  </section>
+
+  <!-- 3. 設定・応援タブ -->
+  <section id="tab-settings" class="tab-content" aria-label="設定と応援">
+    <div class="card donate-box">
+      <h3>☕ 開発者を応援する（カンパ）</h3>
+      <p>このアプリは登録不要・広告なし・機能制限なしの完全無料で公開しています。便利に使っていただけたら、開発の励みにコーヒー1杯分ご支援いただけると嬉しいです。</p>
+      <a href="https://ofuse.me/" target="_blank" rel="noopener noreferrer" class="btn-donate">OFUSE で応援メッセージを送る</a>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 10px; font-size:0.98rem;">🔔 アラート基準の設定</h3>
+      <div class="form-group">
+        <label for="set-exp-days">賞味期限の何日前から警告するか（日）</label>
+        <input type="number" id="set-exp-days" min="1" max="90" inputmode="numeric">
+      </div>
+      <div class="form-group">
+        <label for="set-open-days">開封後、何日経過したら警告するか（日）</label>
+        <input type="number" id="set-open-days" min="1" max="90" inputmode="numeric">
+      </div>
+      <button type="button" id="save-settings-btn" class="btn btn-primary">設定を保存する</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px; font-size:0.98rem;">📱 ホーム画面に追加（PWA）</h3>
+      <p class="hint-text" style="margin:0 0 10px;">
+        Android（Chrome）：右上メニュー「ホーム画面に追加」<br>
+        iPhone（Safari）：共有ボタン「ホーム画面に追加」
+      </p>
+      <button type="button" id="pwa-install-btn" class="btn btn-subtle" style="display:none;">📲 アプリとしてインストール</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 8px; font-size:0.98rem;">💾 データ管理（バックアップ・復元）</h3>
+      <p class="hint-text" style="margin:0 0 10px;">データは端末のブラウザ内に保存されます。機種変更やキャッシュ削除に備えてJSONで保存できます。</p>
+      <div class="btn-row" style="margin-bottom:8px;">
+        <button type="button" id="export-json-btn" class="btn btn-subtle">JSON書き出し</button>
+        <button type="button" id="export-csv-btn" class="btn btn-subtle">CSV書き出し</button>
+      </div>
+      <input type="file" id="import-file" accept=".json,application/json" style="display:none">
+      <div class="btn-row">
+        <button type="button" id="import-json-btn" class="btn btn-subtle">JSONを読み込む</button>
+        <button type="button" id="load-sample-btn" class="btn btn-subtle">サンプル追加</button>
+      </div>
+      <div style="margin-top:10px;">
+        <button type="button" id="reset-all-btn" class="btn btn-danger-outline">全データを初期化</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<nav aria-label="メインナビゲーション">
+  <button type="button" id="nav-list" class="active" data-tab="list">
+    <span class="nav-ico" aria-hidden="true">📋</span>
+    <span>一覧・アラート</span>
+    <span class="nav-badge" id="nav-alert-badge">0</span>
+  </button>
+  <button type="button" id="nav-scan" data-tab="scan">
+    <span class="nav-ico" aria-hidden="true">📷</span>
+    <span>セルフレジ入庫</span>
+  </button>
+  <button type="button" id="nav-settings" data-tab="settings">
+    <span class="nav-ico" aria-hidden="true">⚙️</span>
+    <span>設定・応援</span>
+  </button>
+</nav>
+
+<div class="toast-wrap" id="toast-wrap" aria-live="polite"></div>
+
+<div class="modal-backdrop" id="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h3 id="modal-title">確認</h3>
+    <p id="modal-desc"></p>
+    <div class="modal-actions">
+      <button type="button" id="modal-cancel">キャンセル</button>
+      <button type="button" id="modal-confirm" class="confirm-primary">実行</button>
+    </div>
+  </div>
+</div>
+
+<canvas id="ocr-canvas" style="display:none"></canvas>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'pantry_items_v2';
+  const MASTER_KEY = 'pantry_jan_master_v2';
+  const SETTINGS_KEY = 'pantry_settings_v2';
+
+  // In-memory fallback when localStorage is unavailable (e.g. restricted sandbox)
+  const memoryStore = {};
+  function safeGet(key, fallback) {
+    try {
+      const raw = window.localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (_) {
+      return Object.prototype.hasOwnProperty.call(memoryStore, key)
+        ? JSON.parse(memoryStore[key])
+        : fallback;
+    }
+  }
+  function safeSet(key, value) {
+    const serialized = JSON.stringify(value);
+    memoryStore[key] = serialized;
+    try {
+      window.localStorage.setItem(key, serialized);
+    } catch (_) {
+      // Ignore storage quota/sandbox errors; fallback remains in memory
+    }
+  }
+
+  // State
+  let currentFilter = 'all';
+  let searchQuery = '';
+  let html5QrCode = null;
+  let isScanning = false;
+  let lastScannedCode = '';
+  let lastScanTime = 0;
+
+  let ocrStream = null;
+  let ocrWorker = null;
+  let isOcrBusy = false;
+  let deferredInstallPrompt = null;
+
+  // Date Utilities (local timezone safe)
+  function getTodayStr() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  function addDaysStr(days) {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+  function diffDays(dateStr1, dateStr2) {
+    const d1 = new Date(`${dateStr1}T00:00:00`);
+    const d2 = new Date(`${dateStr2}T00:00:00`);
+    return Math.round((d1 - d2) / 86400000);
+  }
+  function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, (m) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[m]));
+  }
+
+  // Storage helpers
+  function getItems() { return safeGet(STORAGE_KEY, []); }
+  function saveItems(items) { safeSet(STORAGE_KEY, items); }
+  function getMaster() { return safeGet(MASTER_KEY, {}); }
+  function saveMaster(master) { safeSet(MASTER_KEY, master); }
+  function getSettings() {
+    const s = safeGet(SETTINGS_KEY, {});
+    return {
+      expAlertDays: Math.max(1, parseInt(s.expAlertDays, 10) || 3),
+      openAlertDays: Math.max(1, parseInt(s.openAlertDays, 10) || 5)
+    };
+  }
+
+  // Web Audio Beep
+  function playBeep(freq = 1046.5, duration = 0.11) {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      gain.gain.setValueAtTime(0.14, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    } catch (_) {}
+  }
+
+  // Toast Notification
+  function showToast(message, type = 'info', actionLabel = null, onAction = null) {
+    const wrap = document.getElementById('toast-wrap');
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    const span = document.createElement('span');
+    span.textContent = message;
+    el.appendChild(span);
+
+    if (actionLabel && typeof onAction === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = actionLabel;
+      btn.addEventListener('click', () => {
+        onAction();
+        el.remove();
+      });
+      el.appendChild(btn);
+    }
+    wrap.appendChild(el);
+    setTimeout(() => {
+      if (el.isConnected) el.remove();
+    }, actionLabel ? 5000 : 3000);
+  }
+
+  // Modal Confirm
+  let modalCallback = null;
+  function openConfirm({ title, desc, confirmText = '実行', danger = false, onConfirm }) {
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-desc').textContent = desc;
+    const btn = document.getElementById('modal-confirm');
+    btn.textContent = confirmText;
+    btn.className = danger ? 'confirm-danger' : 'confirm-primary';
+    modalCallback = onConfirm;
+    document.getElementById('modal-backdrop').classList.add('active');
+  }
+  function closeModal() {
+    document.getElementById('modal-backdrop').classList.remove('active');
+    modalCallback = null;
+  }
+  document.getElementById('modal-cancel').addEventListener('click', closeModal);
+  document.getElementById('modal-confirm').addEventListener('click', () => {
+    const fn = modalCallback;
+    closeModal();
+    if (fn) fn();
+  });
+  document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+    if (e.target.id === 'modal-backdrop') closeModal();
+  });
+
+  // Tab Navigation
+  function switchTab(tabName) {
+    document.querySelectorAll('.tab-content').forEach((el) => el.classList.remove('active'));
+    document.querySelectorAll('nav button').forEach((el) => el.classList.remove('active'));
+    const tabEl = document.getElementById(`tab-${tabName}`);
+    const navEl = document.getElementById(`nav-${tabName}`);
+    if (tabEl) tabEl.classList.add('active');
+    if (navEl) navEl.classList.add('active');
+
+    if (tabName !== 'scan') {
+      stopBarcodeCamera();
+      stopOcrCamera();
+    }
+    if (tabName === 'list') {
+      renderLists();
+    } else if (tabName === 'settings') {
+      const s = getSettings();
+      document.getElementById('set-exp-days').value = s.expAlertDays;
+      document.getElementById('set-open-days').value = s.openAlertDays;
+    } else if (tabName === 'scan') {
+      updateProductDatalist();
+    }
+  }
+
+  document.querySelectorAll('nav button[data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  document.getElementById('header-donate-btn').addEventListener('click', () => switchTab('settings'));
+
+  // Barcode Scanner (html5-qrcode)
+  function ensureHtml5QrLib() {
+    if (typeof window.Html5Qrcode === 'undefined') {
+      showToast('バーコード読取ライブラリを読み込み中です。通信状況を確認してください。', 'error');
+      return false;
+    }
+    return true;
+  }
+
+  function handleBarcodeDetected(decodedText) {
+    const code = String(decodedText || '').trim();
+    if (!code) return;
+    const now = Date.now();
+    if (code === lastScannedCode && now - lastScanTime < 2500) return;
+    lastScannedCode = code;
+    lastScanTime = now;
+
+    playBeep(1174.66, 0.12);
+    document.getElementById('in-jan').value = code;
+    const master = getMaster();
+    const nameInput = document.getElementById('in-name');
+    if (master[code]) {
+      nameInput.value = master[code];
+      showToast(`JAN「${code}」から商品名を補完しました`, 'success');
+    } else {
+      nameInput.value = '';
+      nameInput.focus();
+      showToast(`JAN「${code}」を読み取りました。商品名を入力してください`, 'info');
+    }
+  }
+
+  async function toggleBarcodeCamera() {
+    if (isScanning) {
+      await stopBarcodeCamera();
+    } else {
+      await startBarcodeCamera();
+    }
+  }
+
+  async function startBarcodeCamera() {
+    if (!ensureHtml5QrLib()) return;
+    await stopOcrCamera();
+    try {
+      if (!html5QrCode) {
+        html5QrCode = new window.Html5Qrcode('reader');
+      }
+      await html5QrCode.start(
+        { facingMode: 'environment' },
+        { fps: 10, qrbox: { width: 240, height: 110 } },
+        (decodedText) => handleBarcodeDetected(decodedText),
+        () => {}
+      );
+      isScanning = true;
+      document.getElementById('toggle-cam-btn').textContent = '⏹ カメラ停止';
+    } catch (err) {
+      showToast('カメラを起動できませんでした。HTTPS環境とカメラ許可を確認してください。', 'error');
+    }
+  }
+
+  async function stopBarcodeCamera() {
+    if (!html5QrCode || !isScanning) return;
+    try {
+      await html5QrCode.stop();
+    } catch (_) {}
+    isScanning = false;
+    document.getElementById('toggle-cam-btn').textContent = '📷 カメラ起動';
+  }
+
+  document.getElementById('toggle-cam-btn').addEventListener('click', toggleBarcodeCamera);
+  document.getElementById('jan-file-btn').addEventListener('click', () => {
+    document.getElementById('jan-file-input').click();
+  });
+  document.getElementById('jan-file-input').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !ensureHtml5QrLib()) return;
+    try {
+      if (!html5QrCode) html5QrCode = new window.Html5Qrcode('reader');
+      const result = await html5QrCode.scanFile(file, false);
+      handleBarcodeDetected(result);
+    } catch (_) {
+      showToast('画像からバーコードを検出できませんでした', 'error');
+    }
+  });
+
+  // Auto-fill product name when manually typing a known JAN
+  document.getElementById('in-jan').addEventListener('change', (e) => {
+    const code = e.target.value.trim();
+    const master = getMaster();
+    if (code && master[code] && !document.getElementById('in-name').value.trim()) {
+      document.getElementById('in-name').value = master[code];
+    }
+  });
+
+  // Expiration Date OCR (Tesseract.js)
+  function setOcrStatus(text, percent = null) {
+    const box = document.getElementById('ocr-status');
+    box.classList.add('active');
+    document.getElementById('ocr-status-text').textContent = text;
+    if (percent !== null) {
+      document.getElementById('ocr-progress-bar').style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    }
+  }
+
+  async function toggleOcrCamera() {
+    if (ocrStream) {
+      await stopOcrCamera();
+      return;
+    }
+    await stopBarcodeCamera();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('このブラウザはカメラ映像の直接取得に非対応です。「写真から読取」をお使いください。', 'error');
+      return;
+    }
+    try {
+      ocrStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      const video = document.getElementById('ocr-video');
+      video.srcObject = ocrStream;
+      await video.play();
+      document.getElementById('ocr-video-wrap').classList.add('active');
+      document.getElementById('ocr-capture-btn').style.display = 'inline-flex';
+      document.getElementById('ocr-cam-btn').textContent = '⏹ 期限カメラ停止';
+    } catch (_) {
+      showToast('OCR用カメラを起動できませんでした。「写真から読取」もお使いいただけます。', 'error');
+    }
+  }
+
+  async function stopOcrCamera() {
+    if (ocrStream) {
+      ocrStream.getTracks().forEach((t) => t.stop());
+      ocrStream = null;
+    }
+    const video = document.getElementById('ocr-video');
+    if (video) video.srcObject = null;
+    document.getElementById('ocr-video-wrap').classList.remove('active');
+    document.getElementById('ocr-capture-btn').style.display = 'none';
+    document.getElementById('ocr-cam-btn').textContent = '🔍 期限カメラ';
+  }
+
+  function preprocessToCanvas(sourceEl, cropGuide = false) {
+    const canvas = document.getElementById('ocr-canvas');
+    const ctx = canvas.getContext('2d');
+    const srcW = sourceEl.videoWidth || sourceEl.naturalWidth || sourceEl.width;
+    const srcH = sourceEl.videoHeight || sourceEl.naturalHeight || sourceEl.height;
+    if (!srcW || !srcH) return null;
+
+    let sx = 0, sy = 0, sw = srcW, sh = srcH;
+    if (cropGuide) {
+      sx = srcW * 0.08;
+      sy = srcH * 0.25;
+      sw = srcW * 0.84;
+      sh = srcH * 0.50;
+    }
+
+    const scale = Math.min(1.5, 1100 / sw);
+    canvas.width = Math.max(1, Math.round(sw * scale));
+    canvas.height = Math.max(1, Math.round(sh * scale));
+    ctx.drawImage(sourceEl, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+
+    // Grayscale + mild contrast stretch to sharpen dot-matrix / printed dates
+    try {
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const d = imgData.data;
+      const contrast = 1.45;
+      for (let i = 0; i < d.length; i += 4) {
+        const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        const enhanced = Math.max(0, Math.min(255, (gray - 128) * contrast + 128));
+        d[i] = enhanced;
+        d[i + 1] = enhanced;
+        d[i + 2] = enhanced;
+      }
+      ctx.putImageData(imgData, 0, 0);
+    } catch (_) {}
+    return canvas;
+  }
+
+  function isValidDate(y, m, d) {
+    if (y < 2020 || y > 2045 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+  }
+
+  function formatIsoDate(y, m, d) {
+    return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+
+  function lastDayOfMonth(y, m) {
+    return new Date(y, m, 0).getDate();
+  }
+
+  function extractDatesFromText(rawText) {
+    if (!rawText) return [];
+    let normalized = rawText
+      .replace(/[０-９]/g, (s) => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
+      .replace(/[．。·・]/g, '.')
+      .replace(/[／]/g, '/')
+      .replace(/[－ー—−]/g, '-')
+      .replace(/[年]/g, '.')
+      .replace(/[月]/g, '.')
+      .replace(/[日]/g, ' ')
+      .replace(/(?<=\d)[Oo](?=\d|[./-])/g, '0')
+      .replace(/(?<=[./-])[Oo](?=\d)/g, '0')
+      .replace(/(?<=\d)[Il|](?=\d|[./-])/g, '1')
+      .replace(/(?<=\d)S(?=\d|[./-])/g, '5');
+
+    const found = new Set();
+
+    // Reiwa era: R9.5.15 or 令和9.5.15
+    const reiwaRe = /(?:令和|R)\s*(\d{1,2})\s*[./-]\s*(\d{1,2})(?:\s*[./-]\s*(\d{1,2}))?/gi;
+    let m;
+    while ((m = reiwaRe.exec(normalized)) !== null) {
+      const y = 2018 + parseInt(m[1], 10);
+      const mo = parseInt(m[2], 10);
+      const da = m[3] ? parseInt(m[3], 10) : lastDayOfMonth(y, mo);
+      if (isValidDate(y, mo, da)) found.add(formatIsoDate(y, mo, da));
+    }
+
+    // 4-digit year + month + day: 2027.05.15
+    const ymd4Re = /(20\d{2})\s*[./\-\s]\s*(\d{1,2})\s*[./\-\s]\s*(\d{1,2})/g;
+    while ((m = ymd4Re.exec(normalized)) !== null) {
+      const y = parseInt(m[1], 10);
+      const mo = parseInt(m[2], 10);
+      const da = parseInt(m[3], 10);
+      if (isValidDate(y, mo, da)) found.add(formatIsoDate(y, mo, da));
+    }
+
+    // 2-digit year + month + day: 27.05.15
+    const ymd2Re = /(?<!\d)([2-4]\d)\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})(?!\d)/g;
+    while ((m = ymd2Re.exec(normalized)) !== null) {
+      const y = 2000 + parseInt(m[1], 10);
+      const mo = parseInt(m[2], 10);
+      const da = parseInt(m[3], 10);
+      if (isValidDate(y, mo, da)) found.add(formatIsoDate(y, mo, da));
+    }
+
+    // Compact 8-digit: 20270515
+    const compact8Re = /(?<!\d)(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?!\d)/g;
+    while ((m = compact8Re.exec(normalized)) !== null) {
+      const y = parseInt(m[1], 10);
+      const mo = parseInt(m[2], 10);
+      const da = parseInt(m[3], 10);
+      if (isValidDate(y, mo, da)) found.add(formatIsoDate(y, mo, da));
+    }
+
+    // Year + Month only (only if no full date found): 2027.05
+    if (found.size === 0) {
+      const ym4Re = /(20\d{2})\s*[./-]\s*(\d{1,2})(?!\d)/g;
+      while ((m = ym4Re.exec(normalized)) !== null) {
+        const y = parseInt(m[1], 10);
+        const mo = parseInt(m[2], 10);
+        if (mo >= 1 && mo <= 12) found.add(formatIsoDate(y, mo, lastDayOfMonth(y, mo)));
+      }
+      const ym2Re = /(?<!\d)([2-4]\d)\s*[./-]\s*(0?[1-9]|1[0-2])(?!\d)/g;
+      while ((m = ym2Re.exec(normalized)) !== null) {
+        const y = 2000 + parseInt(m[1], 10);
+        const mo = parseInt(m[2], 10);
+        if (mo >= 1 && mo <= 12) found.add(formatIsoDate(y, mo, lastDayOfMonth(y, mo)));
+      }
+    }
+
+    return Array.from(found).sort();
+  }
+
+  async function runOcrOnCanvas(canvas) {
+    if (isOcrBusy) return;
+    if (typeof window.Tesseract === 'undefined') {
+      showToast('OCRライブラリを読み込み中です。通信環境を確認して再試行してください。', 'error');
+      return;
+    }
+    isOcrBusy = true;
+    const candBox = document.getElementById('ocr-candidates');
+    const rawBox = document.getElementById('ocr-raw');
+    candBox.innerHTML = '';
+    rawBox.classList.remove('active');
+    setOcrStatus('OCRエンジンを起動中...', 12);
+
+    try {
+      if (!ocrWorker) {
+        ocrWorker = await window.Tesseract.createWorker('eng', 1, {
+          logger: (info) => {
+            if (info.status === 'recognizing text') {
+              setOcrStatus(`文字を解析中... ${Math.round((info.progress || 0) * 100)}%`, 35 + Math.round((info.progress || 0) * 60));
+            } else if (info.status === 'loading language traineddata') {
+              setOcrStatus('初回データを読込中...', 25);
+            }
+          }
+        });
+        await ocrWorker.setParameters({
+          tessedit_char_whitelist: '0123456789./-RSrsolI '
+        });
+      }
+
+      const { data } = await ocrWorker.recognize(canvas);
+      const text = (data?.text || '').trim();
+      const dates = extractDatesFromText(text);
+
+      setOcrStatus(dates.length > 0 ? `${dates.length}件の日付候補を検出しました` : '日付を検出できませんでした。角度や明るさを変えてお試しください。', 100);
+      rawBox.textContent = `読取テキスト: ${text || '(空)'}`;
+      rawBox.classList.add('active');
+
+      if (dates.length > 0) {
+        playBeep(1318.5, 0.09);
+        document.getElementById('in-exp').value = dates[0];
+        dates.forEach((dStr) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'candidate-btn';
+          btn.textContent = `📅 ${dStr}`;
+          btn.addEventListener('click', () => {
+            document.getElementById('in-exp').value = dStr;
+            showToast(`賞味期限に ${dStr} を設定しました`, 'success');
+          });
+          candBox.appendChild(btn);
+        });
+        showToast(`賞味期限候補 ${dates[0]} を自動入力しました`, 'success');
+      }
+    } catch (_) {
+      setOcrStatus('OCR処理中にエラーが発生しました', 0);
+      showToast('OCRの実行に失敗しました。手動入力または別画像でお試しください。', 'error');
+    } finally {
+      isOcrBusy = false;
+    }
+  }
+
+  document.getElementById('ocr-cam-btn').addEventListener('click', toggleOcrCamera);
+  document.getElementById('ocr-capture-btn').addEventListener('click', async () => {
+    const video = document.getElementById('ocr-video');
+    const canvas = preprocessToCanvas(video, true);
+    if (!canvas) {
+      showToast('カメラ映像の取得に失敗しました', 'error');
+      return;
+    }
+    await runOcrOnCanvas(canvas);
+  });
+  document.getElementById('ocr-file-btn').addEventListener('click', () => {
+    document.getElementById('ocr-file-input').click();
+  });
+  document.getElementById('ocr-file-input').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = async () => {
+        const canvas = preprocessToCanvas(img, false);
+        if (canvas) await runOcrOnCanvas(canvas);
+      };
+      img.onerror = () => showToast('画像を読み込めませんでした', 'error');
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // Quick Days Buttons
+  document.querySelectorAll('.quick-days button[data-days]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const days = parseInt(btn.dataset.days, 10);
+      document.getElementById('in-exp').value = addDaysStr(days);
+    });
+  });
+
+  function updateProductDatalist() {
+    const dl = document.getElementById('product-history-list');
+    const names = new Set();
+    Object.values(getMaster()).forEach((n) => { if (n) names.add(n); });
+    getItems().forEach((i) => { if (i.name) names.add(i.name); });
+    dl.innerHTML = Array.from(names)
+      .slice(0, 60)
+      .map((n) => `<option value="${escapeHtml(n)}"></option>`)
+      .join('');
+  }
+
+  // Register Item
+  document.getElementById('register-btn').addEventListener('click', () => {
+    const jan = document.getElementById('in-jan').value.trim();
+    const name = document.getElementById('in-name').value.trim();
+    const exp = document.getElementById('in-exp').value;
+
+    if (!name) {
+      showToast('商品名を入力してください', 'error');
+      document.getElementById('in-name').focus();
+      return;
+    }
+    if (!exp) {
+      showToast('賞味期限を入力してください', 'error');
+      document.getElementById('in-exp').focus();
+      return;
+    }
+
+    if (jan) {
+      const master = getMaster();
+      master[jan] = name;
+      saveMaster(master);
+    }
+
+    const items = getItems();
+    items.push({
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      jan,
+      name,
+      inDate: getTodayStr(),
+      expDate: exp,
+      status: 'unopened',
+      openedDate: null,
+      doneDate: null
+    });
+    saveItems(items);
+    playBeep(1046.5, 0.12);
+
+    document.getElementById('in-jan').value = '';
+    document.getElementById('in-name').value = '';
+    document.getElementById('ocr-candidates').innerHTML = '';
+    document.getElementById('ocr-raw').classList.remove('active');
+    lastScannedCode = '';
+    updateProductDatalist();
+    renderLists();
+    showToast(`「${name}」を入庫登録しました`, 'success');
+  });
+
+  // Mark Opened (first-tap-only lock with double guard)
+  function markOpened(id) {
+    const items = getItems();
+    const target = items.find((i) => i.id === id);
+    if (!target) return;
+    if (target.openedDate !== null) {
+      showToast('開封日は初回記録済みのため上書きできません', 'info');
+      return;
+    }
+    target.status = 'opened';
+    target.openedDate = getTodayStr();
+    saveItems(items);
+    renderLists();
+    showToast(`「${target.name}」を開封済み（${target.openedDate}）に記録しました`, 'success');
+  }
+
+  // Mark Done (with Undo)
+  function markDone(id) {
+    const items = getItems();
+    const target = items.find((i) => i.id === id);
+    if (!target) return;
+    const prevStatus = target.status;
+    target.status = 'done';
+    target.doneDate = getTodayStr();
+    saveItems(items);
+    renderLists();
+    showToast(`「${target.name}」を消費済みにしました`, 'info', '元に戻す', () => {
+      const latest = getItems();
+      const back = latest.find((i) => i.id === id);
+      if (back) {
+        back.status = prevStatus;
+        back.doneDate = null;
+        saveItems(latest);
+        renderLists();
+      }
+    });
+  }
+
+  function restoreItem(id) {
+    const items = getItems();
+    const target = items.find((i) => i.id === id);
+    if (!target) return;
+    target.status = target.openedDate ? 'opened' : 'unopened';
+    target.doneDate = null;
+    saveItems(items);
+    renderLists();
+    showToast(`「${target.name}」を在庫に戻しました`, 'success');
+  }
+
+  function deleteItemForever(id) {
+    const items = getItems().filter((i) => i.id !== id);
+    saveItems(items);
+    renderLists();
+    showToast('履歴から削除しました', 'info');
+  }
+
+  // Search & Filter Events
+  document.getElementById('search-input').addEventListener('input', (e) => {
+    searchQuery = e.target.value.trim().toLowerCase();
+    renderLists();
+  });
+  document.querySelectorAll('.filter-chips .chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      document.querySelectorAll('.filter-chips .chip').forEach((c) => c.classList.remove('active'));
+      chip.classList.add('active');
+      currentFilter = chip.dataset.filter;
+      renderLists();
+    });
+  });
+
+  // Render Cards
+  function buildItemCard(item, meta) {
+    const isOpened = item.openedDate !== null;
+    return `
+      <div class="card item-card ${meta.level}">
+        <div class="item-top">
+          <span class="alert-badge badge-${meta.level}">${escapeHtml(meta.badgeText)}</span>
+          ${item.jan ? `<span class="jan-pill">JAN: ${escapeHtml(item.jan)}</span>` : ''}
+        </div>
+        <div class="item-title">${escapeHtml(item.name)}</div>
+        <div class="item-meta">
+          賞味期限: <strong>${escapeHtml(item.expDate)}</strong> ／ 入庫日: ${escapeHtml(item.inDate)}<br>
+          状態: ${isOpened ? `<strong>開封済み（${escapeHtml(item.openedDate)}）</strong>` : '未開封'}
+        </div>
+        <div class="item-actions">
+          <button type="button" class="btn-open" data-action="open" data-id="${escapeHtml(item.id)}" ${isOpened ? 'disabled' : ''}>
+            ${isOpened ? `開封済 (${escapeHtml(item.openedDate)})` : '開封済み'}
+          </button>
+          <button type="button" class="btn-done" data-action="done" data-id="${escapeHtml(item.id)}">済み（使い切り）</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function evaluateItem(item, settings, today) {
+    const daysUntilExp = diffDays(item.expDate, today);
+    const daysSinceOpen = item.openedDate ? diffDays(today, item.openedDate) : 0;
+    let level = 'ok';
+    let badgeText = `残り ${daysUntilExp}日`;
+
+    if (daysUntilExp < 0) {
+      level = 'danger';
+      badgeText = `期限切れ（${Math.abs(daysUntilExp)}日超過）`;
+    } else if (daysUntilExp === 0) {
+      level = 'warning';
+      badgeText = '本日が期限！';
+    } else if (daysUntilExp <= settings.expAlertDays) {
+      level = 'warning';
+      badgeText = `期限間近（残り${daysUntilExp}日）`;
+    }
+
+    if (item.openedDate && daysSinceOpen >= settings.openAlertDays) {
+      level = level === 'danger' ? 'danger' : 'warning';
+      badgeText += ` ／ 開封後${daysSinceOpen}日経過`;
+    }
+
+    return { level, badgeText, daysUntilExp, daysSinceOpen };
+  }
+
+  function renderLists() {
+    const allItems = getItems();
+    const activeItems = allItems
+      .filter((i) => i.status !== 'done')
+      .sort((a, b) => a.expDate.localeCompare(b.expDate));
+    const doneItems = allItems
+      .filter((i) => i.status === 'done')
+      .sort((a, b) => (b.doneDate || '').localeCompare(a.doneDate || ''));
+
+    const settings = getSettings();
+    const today = getTodayStr();
+
+    const evaluated = activeItems.map((item) => ({
+      item,
+      meta: evaluateItem(item, settings, today)
+    }));
+
+    // KPI counts (global active stock)
+    const alertTotal = evaluated.filter((e) => e.meta.level === 'danger' || e.meta.level === 'warning').length;
+    const openedTotal = evaluated.filter((e) => e.item.openedDate !== null).length;
+    document.getElementById('kpi-alert').textContent = String(alertTotal);
+    document.getElementById('kpi-opened').textContent = String(openedTotal);
+    document.getElementById('kpi-total').textContent = String(activeItems.length);
+
+    const navBadge = document.getElementById('nav-alert-badge');
+    navBadge.textContent = String(alertTotal);
+    navBadge.classList.toggle('show', alertTotal > 0);
+
+    // Apply search & filter
+    const filtered = evaluated.filter(({ item, meta }) => {
+      if (searchQuery) {
+        const hay = `${item.name} ${item.jan || ''}`.toLowerCase();
+        if (!hay.includes(searchQuery)) return false;
+      }
+      if (currentFilter === 'alert') return meta.level === 'danger' || meta.level === 'warning';
+      if (currentFilter === 'opened') return item.openedDate !== null;
+      if (currentFilter === 'unopened') return item.openedDate === null;
+      return true;
+    });
+
+    const alertEntries = filtered.filter((e) => e.meta.level === 'danger' || e.meta.level === 'warning');
+    document.getElementById('alert-count').textContent = `${alertEntries.length}件`;
+    document.getElementById('stock-count').textContent = `${filtered.length}件`;
+
+    const alertEl = document.getElementById('alert-list');
+    const stockEl = document.getElementById('stock-list');
+
+    if (alertEntries.length === 0) {
+      alertEl.innerHTML = `<div class="empty-state" style="padding:14px;">期限間近・要注意の商品はありません 🎉</div>`;
+    } else {
+      alertEl.innerHTML = alertEntries.map((e) => buildItemCard(e.item, e.meta)).join('');
+    }
+
+    if (activeItems.length === 0) {
+      stockEl.innerHTML = `
+        <div class="empty-state">
+          在庫データがありません。「セルフレジ入庫」から登録するか、サンプルデータで動作を試せます。
+          <div class="empty-actions">
+            <button type="button" class="btn btn-primary" id="empty-go-scan" style="width:auto; padding:8px 14px; font-size:0.82rem;">📷 セルフレジ入庫へ</button>
+            <button type="button" class="btn btn-subtle" id="empty-load-sample" style="width:auto; flex:none; padding:8px 14px; font-size:0.82rem;">✨ サンプルで試す</button>
+          </div>
+        </div>
+      `;
+      document.getElementById('empty-go-scan')?.addEventListener('click', () => switchTab('scan'));
+      document.getElementById('empty-load-sample')?.addEventListener('click', loadSampleData);
+    } else if (filtered.length === 0) {
+      stockEl.innerHTML = `<div class="empty-state" style="padding:16px;">条件に一致する在庫がありません</div>`;
+    } else {
+      stockEl.innerHTML = filtered.map((e) => buildItemCard(e.item, e.meta)).join('');
+    }
+
+    // History
+    document.getElementById('history-summary').textContent = `🧾 消費済み履歴（${doneItems.length}件）`;
+    const histEl = document.getElementById('history-list');
+    if (doneItems.length === 0) {
+      histEl.innerHTML = `<p class="hint-text" style="margin:8px 0 2px;">まだ消費済みの履歴はありません。</p>`;
+    } else {
+      histEl.innerHTML = doneItems.slice(0, 30).map((item) => `
+        <div class="history-item">
+          <div class="history-info">
+            <strong>${escapeHtml(item.name)}</strong>
+            <span>消費日: ${escapeHtml(item.doneDate || '-')} ／ 期限: ${escapeHtml(item.expDate)}</span>
+          </div>
+          <div class="history-actions">
+            <button type="button" class="btn-xs" data-history="restore" data-id="${escapeHtml(item.id)}">戻す</button>
+            <button type="button" class="btn-xs danger" data-history="delete" data-id="${escapeHtml(item.id)}">削除</button>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+
+  // Event Delegation for item actions & history
+  document.getElementById('tab-list').addEventListener('click', (e) => {
+    const actionBtn = e.target.closest('button[data-action]');
+    if (actionBtn) {
+      const id = actionBtn.dataset.id;
+      if (actionBtn.dataset.action === 'open') markOpened(id);
+      if (actionBtn.dataset.action === 'done') markDone(id);
+      return;
+    }
+    const histBtn = e.target.closest('button[data-history]');
+    if (histBtn) {
+      const id = histBtn.dataset.id;
+      if (histBtn.dataset.history === 'restore') restoreItem(id);
+      if (histBtn.dataset.history === 'delete') deleteItemForever(id);
+    }
+  });
+
+  // Settings
+  document.getElementById('save-settings-btn').addEventListener('click', () => {
+    const expAlertDays = Math.max(1, Math.min(90, parseInt(document.getElementById('set-exp-days').value, 10) || 3));
+    const openAlertDays = Math.max(1, Math.min(90, parseInt(document.getElementById('set-open-days').value, 10) || 5));
+    safeSet(SETTINGS_KEY, { expAlertDays, openAlertDays });
+    renderLists();
+    showToast('アラート設定を保存しました', 'success');
+  });
+
+  // Sample Data
+  function loadSampleData() {
+    const items = getItems();
+    const master = getMaster();
+    const samples = [
+      { jan: '4902705113336', name: '成分無調整 牛乳 1000ml', inDate: addDaysStr(-5), expDate: addDaysStr(2), status: 'opened', openedDate: addDaysStr(-6) },
+      { jan: '4901301371234', name: '木綿豆腐 300g', inDate: addDaysStr(-3), expDate: addDaysStr(1), status: 'unopened', openedDate: null },
+      { jan: '4902102072618', name: '納豆 3パック', inDate: addDaysStr(-1), expDate: addDaysStr(8), status: 'unopened', openedDate: null },
+      { jan: '4901515123456', name: '濃口しょうゆ 500ml', inDate: addDaysStr(-20), expDate: addDaysStr(160), status: 'opened', openedDate: addDaysStr(-20) },
+      { jan: '4901002012345', name: '鶏むね肉（冷蔵）', inDate: addDaysStr(-4), expDate: addDaysStr(-1), status: 'unopened', openedDate: null }
+    ];
+    samples.forEach((s, idx) => {
+      items.push({
+        id: `sample_${Date.now()}_${idx}`,
+        jan: s.jan,
+        name: s.name,
+        inDate: s.inDate,
+        expDate: s.expDate,
+        status: s.status,
+        openedDate: s.openedDate,
+        doneDate: null
+      });
+      master[s.jan] = s.name;
+    });
+    saveItems(items);
+    saveMaster(master);
+    updateProductDatalist();
+    renderLists();
+    showToast('サンプルデータを5件追加しました', 'success');
+  }
+  document.getElementById('load-sample-btn').addEventListener('click', loadSampleData);
+
+  // Export / Import JSON & CSV
+  function downloadBlob(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  document.getElementById('export-json-btn').addEventListener('click', () => {
+    const payload = {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      items: getItems(),
+      master: getMaster(),
+      settings: getSettings()
+    };
+    downloadBlob(JSON.stringify(payload, null, 2), `pantry_backup_${getTodayStr()}.json`, 'application/json');
+    showToast('JSONバックアップを書き出しました', 'success');
+  });
+
+  document.getElementById('export-csv-btn').addEventListener('click', () => {
+    const header = ['ID', 'JANコード', '商品名', '入庫日', '賞味期限', '状態', '開封日', '消費日'];
+    const csvEsc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = getItems().map((i) => [
+      i.id, i.jan || '', i.name, i.inDate, i.expDate,
+      i.status === 'done' ? '済み' : (i.openedDate ? '開封済み' : '未開封'),
+      i.openedDate || '', i.doneDate || ''
+    ].map(csvEsc).join(','));
+    const bom = '\uFEFF';
+    downloadBlob(bom + [header.map(csvEsc).join(','), ...rows].join('\n'), `pantry_stock_${getTodayStr()}.csv`, 'text/csv;charset=utf-8');
+    showToast('CSVファイルを書き出しました', 'success');
+  });
+
+  document.getElementById('import-json-btn').addEventListener('click', () => {
+    document.getElementById('import-file').click();
+  });
+  document.getElementById('import-file').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        if (!Array.isArray(data.items)) throw new Error('invalid');
+        openConfirm({
+          title: 'バックアップの復元',
+          desc: `ファイル内の ${data.items.length} 件のデータを現在のデータと置き換えますか？`,
+          confirmText: '復元する',
+          onConfirm: () => {
+            saveItems(data.items);
+            if (data.master && typeof data.master === 'object') saveMaster(data.master);
+            if (data.settings && typeof data.settings === 'object') safeSet(SETTINGS_KEY, data.settings);
+            updateProductDatalist();
+            renderLists();
+            showToast('バックアップを復元しました', 'success');
+          }
+        });
+      } catch (_) {
+        showToast('JSONファイルの形式が正しくありません', 'error');
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  document.getElementById('reset-all-btn').addEventListener('click', () => {
+    openConfirm({
+      title: '全データの初期化',
+      desc: '在庫データ・消費済み履歴・JAN商品名履歴をすべて削除します。この操作は取り消せません。',
+      confirmText: '初期化する',
+      danger: true,
+      onConfirm: () => {
+        saveItems([]);
+        saveMaster({});
+        updateProductDatalist();
+        renderLists();
+        showToast('全データを初期化しました', 'info');
+      }
+    });
+  });
+
+  // PWA install prompt handler
+  const installBtn = document.getElementById('pwa-install-btn');
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    installBtn.style.display = 'inline-flex';
+  });
+  installBtn.addEventListener('click', async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    installBtn.style.display = 'none';
+    if (outcome === 'accepted') showToast('ホーム画面に追加しました', 'success');
+  });
+
+  // Service Worker Registration (PWA)
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
+
+  // Init
+  document.getElementById('in-exp').value = addDaysStr(7);
+  updateProductDatalist();
+  renderLists();
+})();
+</script>
+</body>
+</html>
