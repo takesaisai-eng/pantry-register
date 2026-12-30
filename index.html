@@ -814,10 +814,11 @@
         </div>
         <input type="file" id="jan-file-input" accept="image/*" style="display:none">
         <div id="reader"></div>
+        <div id="single-frame-reader" hidden></div>
         <p id="auto-scan-status" class="hint-text" role="status">入庫画面を開くと自動読取を開始します。カメラを許可して、バーコードをかざしてください。</p>
         <div id="auto-name-candidates" class="ocr-candidates"></div>
         <button type="button" id="auto-separate-date" class="btn btn-subtle">期限が別の場所にある</button>
-        <p class="hint-text">JAN読取後、同じ商品の商品名と期限をカメラに向けてください。候補は確認して選択できます。別の場所に期限がある場合は、その場所を続けて映してください。</p>
+        <p class="hint-text">JAN・商品名・期限を同じ画面に映してください。1枚の画像からまとめて読み取ります。期限が別の場所にある場合は追加で映してください。</p>
       </div>
 
       <!-- 賞味期限 OCR -->
@@ -994,6 +995,7 @@
   let ocrWorker = null;
   let isOcrBusy = false;
   let autoOcrWorker = null;
+  let singleFrameScanner = null;
   let autoOcrBusy = false;
   let autoScanTimer = null;
   let autoScanGeneration = 0;
@@ -1194,7 +1196,7 @@
       await html5QrCode.start(
         { facingMode: 'environment' },
         { fps: 10, qrbox: { width: 240, height: 110 } },
-        (decodedText) => handleBarcodeDetected(decodedText),
+        () => {},
         () => {}
       );
       isScanning = true;
@@ -1254,19 +1256,40 @@
     const status = document.getElementById('auto-scan-status');
     const run = async () => {
       if (generation !== autoScanGeneration || !isScanning) return;
-      const jan = document.getElementById('in-jan').value.trim();
+      const previousJan = document.getElementById('in-jan').value.trim();
       const video = document.querySelector('#reader video');
-      if (jan && video && video.videoWidth && !autoOcrBusy) {
+      if ((!previousJan || separateDateMode) && video && video.videoWidth && !autoOcrBusy) {
         autoOcrBusy = true;
         try {
           if (!window.Tesseract) throw new Error('OCRライブラリを読み込めませんでした');
-          status.textContent = '商品名と期限を読取中です。同じ商品の表示をカメラに向けてください。';
-          if (!autoOcrWorker) autoOcrWorker = await window.Tesseract.createWorker('jpn+eng');
           const canvas = document.createElement('canvas');
           const scale = Math.min(1, 1600 / video.videoWidth);
           canvas.width = Math.round(video.videoWidth * scale);
           canvas.height = Math.round(video.videoHeight * scale);
           canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+          let jan = previousJan;
+          if (!jan) {
+            if (!singleFrameScanner) singleFrameScanner = new window.Html5Qrcode('single-frame-reader');
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+            if (!blob) throw new Error('画像を取得できませんでした');
+            try {
+              jan = await singleFrameScanner.scanFile(new File([blob], 'frame.png', { type: 'image/png' }), false);
+            } catch (_) {
+              jan = '';
+            }
+            if (generation !== autoScanGeneration) return;
+            if (!jan) {
+              status.textContent = 'JAN・商品名・期限を同じ画面に映してください。';
+            } else {
+              handleBarcodeDetected(jan);
+            }
+          }
+          if (!jan) {
+            if (generation === autoScanGeneration && isScanning) autoScanTimer = setTimeout(run, 1500);
+            return;
+          }
+          status.textContent = '撮影した1枚から商品名と期限を読取中です。';
+          if (!autoOcrWorker) autoOcrWorker = await window.Tesseract.createWorker('jpn+eng');
           const result = await autoOcrWorker.recognize(canvas);
           if (generation !== autoScanGeneration || document.getElementById('in-jan').value.trim() !== jan) return;
           const data = result.data || {};
@@ -1301,14 +1324,15 @@
               dateBox.appendChild(button);
             });
           }
-          status.textContent = separated ? '期限の記載場所を確認し、同じ商品の期限表示を続けて映してください。' : '同じ商品の商品名と期限を映してください。候補を確認して選択し、読めない場合は手入力してください。';
+          status.textContent = separated || !dates.length ? '期限を確認できません。別の場所にある場合はボタンを押し、同じ商品の期限表示を映してください。' : '1枚から読み取った候補を確認し、商品名と期限を選択してください。';
+          separateDateMode = false;
         } catch (_) {
           if (generation === autoScanGeneration) status.textContent = '自動文字読取を利用できません。通信を確認するか、写真から読取または手入力をお試しください。';
         } finally {
           autoOcrBusy = false;
         }
       }
-      if (generation === autoScanGeneration && isScanning) autoScanTimer = setTimeout(run, 4000);
+      if (generation === autoScanGeneration && isScanning) autoScanTimer = setTimeout(run, 1500);
     };
     autoScanTimer = setTimeout(run, 1000);
   }
